@@ -19,6 +19,8 @@
 #include "midiplayerv2thread.h"
 
 // These support the MidiFile library routine
+#include <algorithm>
+#include <exception>
 #include "MidiFile.h"
 #include "MidiEvent.h"
 #include "MidiEventList.h"
@@ -48,7 +50,7 @@ midiPlayerV2::midiPlayerV2(MainWindow *parent, QString _midiFile, QString _title
     this->setWindowFlags(Qt::Window|Qt::Dialog);
     mParent = parent;
     playThread = NULL;
-    mfi = new MidiFile();  // Store on the heap so we can delete it when done
+    mfi = new smf::MidiFile();  // Store on the heap so we can delete it when done
     midiFile = _midiFile;
     doPlayingLayout();     // prepare screen
     volumeSlider->setValue(mParent->ourSettingsPtr->getSetting("midiInitialVelocityScale").toInt());  // Set initial values
@@ -87,7 +89,7 @@ bool midiPlayerV2::parseFileForPlayables() // Only build map, no actual play in 
     runningTimeDenominator = 4;
     runningMeasureStartTick = 0;
 
-    MidiEvent *ptr;
+    smf::MidiEvent *ptr;
 
  // #define CHANNEL ptr->getChannel()    // Previously we accepted what Musescore sent, now just force to 1 (which is zero)
  #define CHANNEL 0
@@ -257,7 +259,7 @@ bool midiPlayerV2::parseFileForPlayables() // Only build map, no actual play in 
                         char* msg = (char*)malloc(len+1);  // There's got to be a better way to get the string out
                         memcpy(msg, &ptr->data()[3],len);
                         msg[len]=0;
-                        midiDataText = textNames[max(0,min(textNames_count - 1,ptr->getMetaType()))] + " = '" + QString(msg) + "'";
+                        midiDataText = textNames[std::max(0,std::min(textNames_count - 1,ptr->getMetaType()))] + " = '" + QString(msg) + "'";
                         // None of these are sent while playing, though the Marker is checked to see if it has measure names
                         if(strncmp(msg,MUSICALPI_MEAURE_MARKER_TAG,strlen(MUSICALPI_MEAURE_MARKER_TAG)) == 0 )
                         {
@@ -304,14 +306,14 @@ bool midiPlayerV2::openAndLoadFile()
         mfi->read(midiFile.toStdString());
         overallTicksPerQuarter = mfi->getTicksPerQuarterNote();
         qDebug() << "File read, tracks = " << mfi->getTrackCount() << ", TPQ=" << overallTicksPerQuarter
-                 << ", Time in quarters=" << mfi->getTotalTimeInQuarters() << ", Time in seconds=" << mfi->getTotalTimeInSeconds() << ", Time in ticks=" << mfi->getTotalTimeInTicks();
+                 << ", Time in quarters=" << mfi->getFileDurationInQuarters() << ", Time in seconds=" << mfi->getFileDurationInSeconds() << ", Time in ticks=" << mfi->getFileDurationInTicks();
         // TPQ (Ticks per quarter) is supposed to remain constant
         // QPM (Quarter notes per minute) is tempo and is set in tempo signatures and stashed in the runningTempAsQPM and uSec variables
         mfi->joinTracks();    // merge tracks to one timeline
         qDebug() << "Joined tracks";
         return true;
     }
-    catch (exception &e)
+    catch (std::exception &e)
     {
         qDebug() << "Failure reading file - aborting -- error = " << e.what();
         errorEncountered = "Failure reading file - aborting -- error = " + QString(e.what());

@@ -12,7 +12,7 @@
 
 class midiplayerV2Thread;
 class MainWindow;
-class MidiFile;
+namespace smf { class MidiFile; }
 class QVBoxLayout;
 class QGridLayout;
 class QLabel;
@@ -80,7 +80,7 @@ private:
     bool keySigMajor; // Was last key signature minor or magor
     const QString keySigs[15] = {"Cb","Gb","Db","Ab","Eb","Bb","F","C","G","D","A","E","B","F#","C#"};
 
-    MidiFile* mfi;                   // Structure the library creates on read (we'll only do one at a time)
+    smf::MidiFile* mfi;                   // Structure the library creates on read (we'll only do one at a time)
     QString   midiFile;              // Passed in file
     QTimer*   timer;                 // Used to keep sliders updated -- should this be dynamic instead now??
     midiplayerV2Thread* playThread;  // Actual play is done in a QTread recall
