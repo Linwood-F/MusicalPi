@@ -30,13 +30,13 @@ TEMPLATE = app
 
 TARGET = MusicalPi
 
-DESTDIR = ../MusicalPi_Kit
+DESTDIR = $$PWD/../MusicalPi_Kit-modern
 
 copyToDestDir(LICENSE MusicalPi.gif)
 
 DEFINES += QT_MESSAGELOGCONTEXT
 
-CONFIG += c++11
+CONFIG += c++17
 
 SOURCES += main.cpp\
         mainwindow.cpp \
@@ -83,10 +83,9 @@ DISTFILES += \
     brcmfmac43455-sdio.clm_blob
 
 unix|win32: LIBS += -lpoppler-qt6
-unix|win32: LIBS += -L../midifile/lib -lmidifile
+unix|win32: LIBS += -L$$PWD/../midifile/lib -lmidifile
 unix|win32: LIBS += -lasound
 
-INCLUDEPATH += ../midifile/include
-INCLUDEPATH += ../poppler/src/
+INCLUDEPATH += $$PWD/../midifile/include
 
 

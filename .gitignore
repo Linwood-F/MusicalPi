@@ -1,0 +1,12 @@
+# Qt Creator user configuration
+*.pro.user*
+
+# Generated build files
+/build/
+Makefile
+.qmake.stash
+*.o
+moc_*.cpp
+moc_predefs.h
+ui_*.h
+qrc_*.cpp
