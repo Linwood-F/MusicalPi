@@ -30,7 +30,7 @@ TEMPLATE = app
 
 TARGET = MusicalPi
 
-DESTDIR = $$PWD/../MusicalPi_Kit-modern
+DESTDIR = $$PWD/../MusicalPi_Kit
 
 copyToDestDir(LICENSE MusicalPi.gif)
 
