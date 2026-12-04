@@ -10,6 +10,8 @@
 
 #include <alsa/asoundlib.h>
 
+#include <atomic>
+
 class midiPlayerV2;
 class MainWindow;
 
@@ -29,13 +31,13 @@ public:
     unsigned int startAtTick;     // What tick are we starting from (this is an offset so the queue starts at zero)
 
     // These come from the queue info call and are also visible to the update routine in the caller
-    unsigned int currentQueueTick;         // Queue clock tick
-    unsigned int currentQueueEventCount;   // Count of events in queue
-    unsigned int currentMeasure;           // Calculated from queue tick
-    unsigned int currentQueueTempo;        // as uSec per tick
+    std::atomic<unsigned int> currentQueueTick;         // Queue clock tick
+    std::atomic<unsigned int> currentQueueEventCount;   // Count of events in queue
+    std::atomic<unsigned int> currentMeasure;           // Calculated from queue tick
+    std::atomic<unsigned int> currentQueueTempo;        // as uSec per quarter note (before any tempo scaling via skew
     unsigned int outputFree;               // Queue free event space
     unsigned int outputSize;               // Queue Actual Size
-    unsigned int currentIsRunning;         // This is defined as "status bits" plural - haven't found definition
+    std::atomic<unsigned int> currentIsRunning;         // This is defined as "status bits" plural - haven't found definition
 
     // ALSA connection/queue working data structures
     snd_seq_t* handle;
@@ -61,7 +63,7 @@ private:
     MainWindow* mParent;
     QTimer *workTimer;         // Periodic time interval when we don't have anything to do (but need to check frequently)
     QTimer *queueInfoDebug;    // Only used if we are debugging queue info periodically
-    int lastTickProcessed;
+    std::atomic<int> lastTickProcessed{-1};
     void drainQueue();
     void sendAllOff();
     // Parameters from start play call

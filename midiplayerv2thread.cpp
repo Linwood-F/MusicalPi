@@ -42,18 +42,29 @@ midiplayerV2Thread::midiplayerV2Thread(midiPlayerV2 *parent, MainWindow* mp): QT
         connect(queueInfoDebug,SIGNAL(timeout()), this, SLOT(queueInfoDebugOutput()));
         queueInfoDebug->start(mParent->ourSettingsPtr->getSetting("debugQueueInfoInterval").toInt());
     }
-    start();  // This actually starts the thread running
+    // This will be started in the parent after some other stuff.
 }
 
 
-midiplayerV2Thread::~midiplayerV2Thread()  // Note most ALSA cleanup is in the thread under the abort IF
+midiplayerV2Thread::~midiplayerV2Thread()
 {
     qDebug() << "In destructor for object";
-    mutex.lock();
-    requestType=abort;
-    condition.wakeOne();
-    mutex.unlock();
-    wait();  // Since constructor/destructor are in the parent thread, this waits for the worker thread to exit before the base class destructor is called;
+
+    if(isRunning())
+    {
+        mutex.lock();
+        requestType = abort;
+        condition.wakeOne();
+        mutex.unlock();
+        wait();
+    }
+    else if(handle)
+    {
+        // Initialization failed before worker started.
+        snd_seq_close(handle);
+        handle = nullptr;
+    }
+
     delete workTimer;
 }
 
@@ -288,7 +299,6 @@ void midiplayerV2Thread::run()
                         // schedule it forward to starting tick, which is always zero since queue starts at zero
                         qDebug() << "In Play thread, sending preliminary tempo event, value=" << (prelimTempoEvent.data.queue.param.value);
                         prelimTempoEvent.time.tick = 0;
-                        prelimTempoEvent.data.queue.param.value = prelimTempoEvent.data.queue.param.value;
                         if(mParent->ourSettingsPtr->getSetting("debugMidiSendDetails").toBool())
                             qDebug() << "Sending prelim tempo to queue=" << prelimTempoEvent.queue
                                      << ", tick (incl offset)=" << prelimTempoEvent.time.tick
@@ -383,8 +393,10 @@ void midiplayerV2Thread::drainQueue()  //  Call from main or worker thread but s
 void midiplayerV2Thread::queueInfoDebugOutput() // Runs in parent thread but accesses only fixed location items so should be thread safe if not consistent
 {
     if(handle)
-        qDebug() << "Measure=" << currentMeasure << ", events="
-                 << currentQueueEventCount << ", running=" << currentIsRunning
-                 << ", Queue Tick=" << currentQueueTick << ", lastTick=" << lastTickProcessed
-                 << ", tempo=" << currentQueueTempo;
+        qDebug() << "Measure=" << currentMeasure.load()
+                 << ", events=" << currentQueueEventCount.load()
+                 << ", running=" << currentIsRunning.load()
+                 << ", Queue Tick=" << currentQueueTick.load()
+                 << ", lastTick=" << lastTickProcessed.load()
+                 << ", tempo=" << currentQueueTempo.load();
 }

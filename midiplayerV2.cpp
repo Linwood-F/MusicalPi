@@ -59,6 +59,7 @@ midiPlayerV2::midiPlayerV2(MainWindow *parent, QString _midiFile, QString _title
     if(canPlay) playThread = new midiplayerV2Thread(this,mParent);
     if(canPlay) canPlay = playThread->openSequencerInitialize();  //Initialize sequencer now (we'll use queue/port/etc in the parse as well as play)
     if(canPlay) canPlay = parseFileForPlayables();
+    if(canPlay) playThread->start();
     DELETE_LOG(mfi);   // Free up some resources
     updatePlayStatus();   // This may display an error if we couldn't do the things above
     timer = new QTimer(this);
@@ -389,7 +390,7 @@ void midiPlayerV2::updatePlayStatus()
             measureGo->setText(" Stop ");
             measureGo->setEnabled(true);
             volumeSlider->setEnabled(false);
-            measureNowAt->setText(QString::number(playThread->currentMeasure));
+            measureNowAt->setText(QString::number(playThread->currentMeasure.load()));
         }
         else // make go => play
         {
