@@ -28,8 +28,7 @@ Music is stored as PDFs in the Calibre eBook software, and you must make the Cal
 library database visible to this program directly - this does NOT use the Calibre server
 but accesses the SQLite database directly. The Calibre library could be on the MusicalPi
 as well, and you could use it for everything. I prefer to keep my library on a
-separate server. The library path is configurable in the program's settings. MusicalPi
-accesses the Calibre library read-only.
+separate server. The library path is configurable in the program's settings. 
 
 Playlists can be maintained, for example to save music being practiced by individual(s).
 They are just a named group of music. A given song can be in more than one playlist (or
