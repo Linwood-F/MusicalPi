@@ -24,6 +24,7 @@ public:
     void stop();
     void getQueueInfo();
     bool openSequencerInitialize();
+    void setTempoScale(int tempoScale);
 
     unsigned int startAtTick;     // What tick are we starting from (this is an offset so the queue starts at zero)
 
@@ -68,6 +69,8 @@ private:
     int m_volumeScale;
     int m_tempoScale;
     bool debugMidiSendDetails;
+    void applyTempoScale(bool force = false);
+    bool tempoScaleChanged = false;
 };
 
 #endif // MIDIPLAYERV2THREAD_H

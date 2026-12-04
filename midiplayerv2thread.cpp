@@ -171,6 +171,53 @@ void midiplayerV2Thread::getQueueInfo() //  CALL ONLY FROM THREAD!!!!
         }
 }
 
+void midiplayerV2Thread::applyTempoScale(bool force)
+{
+    mutex.lock();
+
+    if(!force && !tempoScaleChanged)
+    {
+        mutex.unlock();
+        return;
+    }
+
+    int tempoScale = m_tempoScale;
+    tempoScaleChanged = false;
+
+    mutex.unlock();
+
+    snd_seq_event_t ev;
+    snd_seq_ev_clear(&ev);
+
+    ev.source = sourceAddress;
+
+    snd_seq_ev_set_queue_control(
+        &ev, SND_SEQ_EVENT_QUEUE_SKEW, queue, 0);
+
+    ev.data.queue.param.skew.base = 65536;
+    ev.data.queue.param.skew.value =
+        65536 * tempoScale / 100;
+
+    snd_seq_ev_set_direct(&ev);
+
+    int ret = snd_seq_event_output_direct(handle, &ev);
+
+    if(ret < 0)
+        qDebug() << "Error setting tempo skew:" << snd_strerror(ret);
+    else
+        qDebug() << "Tempo scale set to" << tempoScale;
+}
+
+
+void midiplayerV2Thread::setTempoScale(int tempoScale)
+{
+    mutex.lock();
+    m_tempoScale = tempoScale;
+    tempoScaleChanged = true;
+    condition.wakeOne();
+    mutex.unlock();
+}
+
 void midiplayerV2Thread::run()
 {
     qDebug() << "In run, tid=" << syscall(__NR_gettid) << ",currentThreadId()=" << currentThreadId();
@@ -212,10 +259,12 @@ void midiplayerV2Thread::run()
             if(requestType == stopPlay) requestType = none;
             getQueueInfo();
         }
+        // Apply any requested live tempo adjustment
+        if(currentIsRunning) applyTempoScale();
 
         if(requestType == startPlay)  // If we get here we should be stopped from above
         {
-            qDebug() << "Playing on playing thread from measure " << m_startAtMeasure << ", volume=" << m_volumeScale << ", tempo=" << m_tempoScale;
+            qDebug() << "Playing on playing thread from measure " << m_startAtMeasure << ", volume=" << m_volumeScale;
             requestType = playing;  // Shift into playing mode after we finish the below
 
             // Hunt up any preliminary settings we have to send first.
@@ -232,13 +281,14 @@ void midiplayerV2Thread::run()
                     assert(snd_seq_start_queue(handle, queue, NULL) >= 0);
                     drainQueue();
                     currentIsRunning = true;
+                    applyTempoScale(true);
                     startAtTick = thisEvent->second.snd_seq_event.time.tick;  // We'll scale everything else to this
                     if(tempoFound)
                     {
                         // schedule it forward to starting tick, which is always zero since queue starts at zero
-                        qDebug() << "In Play thread, sending preliminary tempo event, value=" << (prelimTempoEvent.data.queue.param.value * 100 / m_tempoScale);
+                        qDebug() << "In Play thread, sending preliminary tempo event, value=" << (prelimTempoEvent.data.queue.param.value);
                         prelimTempoEvent.time.tick = 0;
-                        prelimTempoEvent.data.queue.param.value = prelimTempoEvent.data.queue.param.value * 100 / m_tempoScale;  // Scale tempo if needed
+                        prelimTempoEvent.data.queue.param.value = prelimTempoEvent.data.queue.param.value;
                         if(mParent->ourSettingsPtr->getSetting("debugMidiSendDetails").toBool())
                             qDebug() << "Sending prelim tempo to queue=" << prelimTempoEvent.queue
                                      << ", tick (incl offset)=" << prelimTempoEvent.time.tick
@@ -265,11 +315,6 @@ void midiplayerV2Thread::run()
                 // Since we may scale things and don't want to screw with the saved data, copy the event
                 snd_seq_event_t ep;
                 ep = playStartEvent->second.snd_seq_event;
-                if(playStartEvent->second.containsTempo)
-                {
-                    qDebug() << "In Play thread, sending tempo event, value=" << (ep.data.queue.param.value * 100 / m_tempoScale);
-                    ep.data.queue.param.value = ep.data.queue.param.value * 100 / m_tempoScale;
-                }
                 if(playStartEvent->second.containsNoteOn)  ep.data.note.velocity = ep.data.note.velocity * m_volumeScale / 100;
                 ep.time.tick = ep.time.tick - startAtTick; // offset for where we started queue (queue is always 0 start)
                 if(debugMidiSendDetails)

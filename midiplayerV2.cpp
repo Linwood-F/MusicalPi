@@ -385,10 +385,9 @@ void midiPlayerV2::updatePlayStatus()
         measureMax->setText(QString("of ") + QString::number(lastDisplayedMeasure < 1 ? lastMeasure : lastDisplayedMeasure));
         if (playThread->currentIsRunning)  // make go => stop
         {
-            errorLabel->setText("Song is playing (stop to adjust sliders)");
+            errorLabel->setText("Song is playing (stop to adjust volume)");
             measureGo->setText(" Stop ");
             measureGo->setEnabled(true);
-            tempoSlider->setEnabled(false);
             volumeSlider->setEnabled(false);
             measureNowAt->setText(QString::number(playThread->currentMeasure));
         }
@@ -397,7 +396,7 @@ void midiPlayerV2::updatePlayStatus()
             errorLabel->setText("Play is stopped");
             measureGo->setText(" Play ");
             measureGo->setEnabled(true);
-            tempoSlider->setEnabled(true);
+            tempoSlider->setEnabled(true);  // Should already be but might be off from some error e.g. below.
             volumeSlider->setEnabled(true);
         }
     }
@@ -423,7 +422,12 @@ void midiPlayerV2::updateVolume()
 
 void midiPlayerV2::updateTempo()
 {
+    // Note that tempo change scalling from the slider is not scalled as notes are queued, but
+    // rather the sequencer is asked to adjust the skew, which will affected notes already queued
+    // this allows live control over tempo without worrying about what's in the buffer.
     tempoValueLabel->setText(QString::number(tempoSlider->value()));
+    if(playThread && canPlay)
+        playThread->setTempoScale(tempoSlider->value());
 }
 
 void midiPlayerV2::go()
