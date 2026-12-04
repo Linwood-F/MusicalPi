@@ -22,7 +22,6 @@ midiplayerV2Thread::midiplayerV2Thread(midiPlayerV2 *parent, MainWindow* mp): QT
     // Basically all handle related operations need to be interlocked with the calling thread
 
     qDebug() << "in constructor, tid = " << syscall(__NR_gettid) << ",currentThreadId()=" << currentThreadId();
-    requestType = none;
     ourParent = parent; // the parent widget
     mParent = mp;
     handle = 0;
@@ -53,7 +52,7 @@ midiplayerV2Thread::~midiplayerV2Thread()
     if(isRunning())
     {
         mutex.lock();
-        requestType = abort;
+        pendingRequest = abort;
         condition.wakeOne();
         mutex.unlock();
         wait();
@@ -66,6 +65,7 @@ midiplayerV2Thread::~midiplayerV2Thread()
     }
 
     delete workTimer;
+    delete queueInfoDebug;
 }
 
 void midiplayerV2Thread::play(int startAtMeasure, int volumeScale, int tempoScale)
@@ -74,7 +74,7 @@ void midiplayerV2Thread::play(int startAtMeasure, int volumeScale, int tempoScal
 
     qDebug() << "Main thread requesting thread play, tid=" << syscall(__NR_gettid);
     mutex.lock();
-    requestType = startPlay;
+    pendingRequest= startPlay;
     m_startAtMeasure = startAtMeasure;
     m_volumeScale = volumeScale;
     m_tempoScale = tempoScale;
@@ -86,7 +86,7 @@ void midiplayerV2Thread::stop()
 {
     qDebug() << "Main thread requesting thread stop, tid=" << syscall(__NR_gettid);
     mutex.lock();
-    requestType = stopPlay;
+    pendingRequest = stopPlay;
     condition.wakeOne();  // if it's stopped (might not be)
     mutex.unlock();
     return;
@@ -140,8 +140,8 @@ bool midiplayerV2Thread::openSequencerInitialize()  // Can be called by parent t
         if(ret==0) outBufferSize = testSize;
         else break;
     }
-    qDebug() << "Determined output size max = " << outputSize << ", tid=" << syscall(__NR_gettid);
     getQueueInfo();
+    qDebug() << "Determined output size max = " << outputSize << ", tid=" << syscall(__NR_gettid);
     // Safety checks:
     assert(outBufferSize == outputSize);  // Let's make sure we actually got what we think we did
     assert(MUSICALPI_ALSAQUEUECHUNKSIZE < MUSICALPI_ALSALOWWATER); // Make sure someone didn't screw up sizing
@@ -219,7 +219,6 @@ void midiplayerV2Thread::applyTempoScale(bool force)
         qDebug() << "Tempo scale set to" << tempoScale;
 }
 
-
 void midiplayerV2Thread::setTempoScale(int tempoScale)
 {
     mutex.lock();
@@ -233,10 +232,30 @@ void midiplayerV2Thread::run()
 {
     qDebug() << "In run, tid=" << syscall(__NR_gettid) << ",currentThreadId()=" << currentThreadId();
     std::map<int,midiPlayerV2::playableEvent_t>::iterator playStartEvent;
+    RequestType requestType = none;
+    int activeStartMeasure = 1;
+    int activeVolumeScale = 100;
     forever
     {
         getQueueInfo();  // Find out what we know about the queue (if anything)
-        if(currentIsRunning && currentMeasure >= ourParent->lastMeasure && currentQueueEventCount == 0)
+
+        // Collect any new request from the GUI thread.
+        mutex.lock();
+        if(pendingRequest != none)
+        {
+            requestType = pendingRequest;
+
+            if(pendingRequest == startPlay)
+            {
+                activeStartMeasure = m_startAtMeasure;
+                activeVolumeScale = m_volumeScale;
+            }
+
+            pendingRequest = none;
+        }
+        mutex.unlock();
+
+        if(requestType == none && currentIsRunning && currentMeasure >= ourParent->lastMeasure && currentQueueEventCount == 0)
         {
             qDebug() << "In thread, play is stopping as reached end of song.";
             requestType = stopPlay;
@@ -275,7 +294,7 @@ void midiplayerV2Thread::run()
 
         if(requestType == startPlay)  // If we get here we should be stopped from above
         {
-            qDebug() << "Playing on playing thread from measure " << m_startAtMeasure << ", volume=" << m_volumeScale;
+            qDebug() << "Playing on playing thread from measure " << activeStartMeasure << ", volume=" << activeVolumeScale;
             requestType = playing;  // Shift into playing mode after we finish the below
 
             // Hunt up any preliminary settings we have to send first.
@@ -284,8 +303,8 @@ void midiplayerV2Thread::run()
             startAtTick = 0;  // will adjust this when we've found the first measure, and use it as a skew
             for(std::map<int,midiPlayerV2::playableEvent_t>::iterator thisEvent = ourParent->events.begin(); thisEvent != ourParent->events.end(); thisEvent++ )
             {
-                if( (thisEvent->second.displayedMeasureNum >= 1 && thisEvent->second.displayedMeasureNum >= m_startAtMeasure) ||
-                    (thisEvent->second.displayedMeasureNum < 1 && thisEvent->second.measureNum >= m_startAtMeasure) ) // If we are at start point, send any accumulated and leave queue running.
+                if( (thisEvent->second.displayedMeasureNum >= 1 && thisEvent->second.displayedMeasureNum >= activeStartMeasure) ||
+                    (thisEvent->second.displayedMeasureNum < 1 && thisEvent->second.measureNum >= activeStartMeasure) ) // If we are at start point, send any accumulated and leave queue running.
                 {
                     playStartEvent = thisEvent;
                     qDebug() << "Starting queue since it is stopped and we are playing";
@@ -325,7 +344,7 @@ void midiplayerV2Thread::run()
                 // Since we may scale things and don't want to screw with the saved data, copy the event
                 snd_seq_event_t ep;
                 ep = playStartEvent->second.snd_seq_event;
-                if(playStartEvent->second.containsNoteOn)  ep.data.note.velocity = ep.data.note.velocity * m_volumeScale / 100;
+                if(playStartEvent->second.containsNoteOn)  ep.data.note.velocity = ep.data.note.velocity * activeVolumeScale / 100;
                 ep.time.tick = ep.time.tick - startAtTick; // offset for where we started queue (queue is always 0 start)
                 if(debugMidiSendDetails)
                     qDebug() << "Sending tick (w/offset)=" << ep.time.tick + startAtTick << ", source client=" << ep.source.client << ", dest client=" << ep.dest.client << ", type=" << ep.type;
@@ -355,7 +374,7 @@ void midiplayerV2Thread::run()
             qDebug() << "Restarting as queue reached high water mark...";
         }
         mutex.lock();  // Avoid race conditions in setting flags
-        if(requestType != playing)   // Everything other than playing is a once-and-done
+        if(requestType != playing && pendingRequest == none && !(currentIsRunning && tempoScaleChanged))   // Everything other than playing is a once-and-done
         {
             condition.wait(&mutex);  // if playing we just keep looping and not wait
         }

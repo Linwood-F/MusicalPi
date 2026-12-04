@@ -28,16 +28,16 @@ public:
     bool openSequencerInitialize();
     void setTempoScale(int tempoScale);
 
-    unsigned int startAtTick;     // What tick are we starting from (this is an offset so the queue starts at zero)
+    unsigned int startAtTick = 0;     // What tick are we starting from (this is an offset so the queue starts at zero)
 
     // These come from the queue info call and are also visible to the update routine in the caller
-    std::atomic<unsigned int> currentQueueTick;         // Queue clock tick
-    std::atomic<unsigned int> currentQueueEventCount;   // Count of events in queue
-    std::atomic<unsigned int> currentMeasure;           // Calculated from queue tick
-    std::atomic<unsigned int> currentQueueTempo;        // as uSec per quarter note (before any tempo scaling via skew
+    std::atomic<unsigned int> currentQueueTick{0};         // Queue clock tick
+    std::atomic<unsigned int> currentQueueEventCount{0};   // Count of events in queue
+    std::atomic<unsigned int> currentMeasure{0};           // Calculated from queue tick
+    std::atomic<unsigned int> currentQueueTempo{0};        // as uSec per quarter note (before any tempo scaling via skew
     unsigned int outputFree;               // Queue free event space
     unsigned int outputSize;               // Queue Actual Size
-    std::atomic<unsigned int> currentIsRunning;         // This is defined as "status bits" plural - haven't found definition
+    std::atomic<unsigned int> currentIsRunning{0};         // This is defined as "status bits" plural - haven't found definition
 
     // ALSA connection/queue working data structures
     snd_seq_t* handle;
@@ -57,12 +57,15 @@ private slots:
 private:
     QMutex mutex;                  // Coordinate access to thread
     QWaitCondition condition;
-    enum {none, abort, startPlay, playing, playWaiting, stopPlay} requestType;
+
+    enum RequestType {none, abort, startPlay, playing, playWaiting, stopPlay};
+    RequestType pendingRequest = none;  // GUI requests, protected by mutex
+
     QString errorEncountered;  // Does this need to be somehow linked to parent?
     midiPlayerV2 * ourParent;    // can't define as explicit pdfdocument due to header load sequences
     MainWindow* mParent;
     QTimer *workTimer;         // Periodic time interval when we don't have anything to do (but need to check frequently)
-    QTimer *queueInfoDebug;    // Only used if we are debugging queue info periodically
+    QTimer *queueInfoDebug = nullptr;    // Only used if we are debugging queue info periodically
     std::atomic<int> lastTickProcessed{-1};
     void drainQueue();
     void sendAllOff();
