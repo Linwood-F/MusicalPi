@@ -56,8 +56,8 @@ PDFDocument::PDFDocument(MainWindow* parent, QString _filePath, QString _titleNa
     else midiFilePath = "";
 
     document = Poppler::Document::load(filepath);
-    document->setRenderBackend(MUSICALPI_POPPLER_BACKEND);
     assert(document && !document->isLocked());
+    document->setRenderBackend(MUSICALPI_POPPLER_BACKEND);
     numPages = document->numPages();   // Count of pages in document
     // not needed to delete as managed now >> DELETE_LOG(document); // If we are letting the thread render we don't need this any more, close it
 

@@ -117,7 +117,7 @@ void playLists::loadDropdown()
 void playLists::changeList(int newIndex)
 {
     qDebug() << "new index = " << newIndex << ", which is " << dropdown->itemText(newIndex) << " with value " << dropdown->itemData(newIndex).toInt();
-    if(newIndex == 0) changeState->hide();
+    if(newIndex <= 0) changeState->hide();
     else changeState->show();
 }
 
@@ -129,8 +129,7 @@ void playLists::newListChanged(QString val)
 
 void playLists::doChangeState()
 {
-    int asrt = dropdown->currentIndex();
-    assert(asrt); // Shouldn't be able to get here with the zero index as button shoul dbe hidden
+    if(dropdown->currentIndex() <= 0) return;
     QString result;
     if(dropdown->currentText().left(3)=="Add") result = mMusicLibrary->addBookToList(dropdown->currentIndex());
     else result = mMusicLibrary->removeBookFromList(dropdown->currentIndex());

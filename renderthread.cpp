@@ -73,8 +73,8 @@ void renderThread::run()
         running = true;
         qDebug()<<"Opening PDF document inside of thread now " << ourParent->filepath;
         document = Poppler::Document::load(ourParent->filepath);
-        document->setRenderBackend(MUSICALPI_POPPLER_BACKEND);
         assert(document && !document->isLocked());
+        document->setRenderBackend(MUSICALPI_POPPLER_BACKEND);
         std::unique_ptr<Poppler::Page> tmpPage = document->page(mPage - 1);
         assert(tmpPage!=NULL);
         QSizeF thisPageSize = tmpPage->pageSizeF();  // in 72's of inch

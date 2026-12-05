@@ -237,10 +237,10 @@ void musicLibrary::changeList(int newListIndex)
 
 void musicLibrary::checkSqlError(QString stage, QSqlError err) // Aborts on error
 {
-    if(err.databaseText()!="" || err.driverText()!="")
+    if(err.isValid())
     {
         qDebug() << stage << " resulted in error " << err;
-        assert(err.databaseText()=="" || err.driverText()=="");
+        assert(!err.isValid());
     }
 }
 
