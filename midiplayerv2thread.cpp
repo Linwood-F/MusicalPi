@@ -13,7 +13,6 @@
 midiplayerV2Thread::midiplayerV2Thread(midiPlayerV2 *parent, MainWindow* mp): QThread(parent)
 {
     // This object is created as soon as we know we need to play
-    // The thread is also started as soon as we create the object and it just sits waiting
 
     // The thread plays after all data written into the events map, with
     // stop and abort available.
@@ -267,7 +266,6 @@ void midiplayerV2Thread::run()
     {
         getQueueInfo();  // Find out what we know about the queue (if anything)
 
-        activeVolumeScale = m_volumeScale;
 
         // Collect any new request from the GUI thread.
         mutex.lock();
@@ -282,6 +280,7 @@ void midiplayerV2Thread::run()
 
             pendingRequest = none;
         }
+        activeVolumeScale = m_volumeScale;
         mutex.unlock();
 
         if(requestType == none && currentIsRunning && currentQueueEventCount == 0)
@@ -409,10 +408,6 @@ void midiplayerV2Thread::run()
         if(requestType == playing     &&  MUSICALPI_ALSALOWWATER >= outputFree)
         {
             requestType = playWaiting;
-        }
-        if(requestType == playWaiting &&  MUSICALPI_ALSAHIGHWATER < outputFree)
-        {
-            requestType = playing;
         }
         if(requestType == playWaiting &&  MUSICALPI_ALSAHIGHWATER < outputFree && withinLookAhead(playStartEvent->second.snd_seq_event.time.tick - startAtTick))
         {
