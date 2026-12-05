@@ -350,7 +350,7 @@ void midiPlayerV2::doPlayingLayout()
     gridLayout->addWidget(measureNowAt,  0,3,1,1);
     gridLayout->addWidget(measureMax,    0,4,1,1);
 
-    helpLabel = new QLabel("Adjust tempo and volume only when stopped");
+    helpLabel = new QLabel("Adjust tempo and volume at any time");
     gridLayout->addWidget(helpLabel,1,1,1,3);
 
     tempoLabel = new QLabel("Tempo %: ",this);
@@ -386,10 +386,10 @@ void midiPlayerV2::updatePlayStatus()
         measureMax->setText(QString("of ") + QString::number(lastDisplayedMeasure < 1 ? lastMeasure : lastDisplayedMeasure));
         if (playThread->currentIsRunning)  // make go => stop
         {
-            errorLabel->setText("Song is playing (stop to adjust volume)");
+            errorLabel->setText("Song is playing");
             measureGo->setText(" Stop ");
             measureGo->setEnabled(true);
-            volumeSlider->setEnabled(false);
+            volumeSlider->setEnabled(true);
             measureNowAt->setText(QString::number(playThread->currentMeasure.load()));
         }
         else // make go => play
@@ -419,6 +419,9 @@ void midiPlayerV2::updatePlayStatus()
 void midiPlayerV2::updateVolume()
 {
     volumeValueLabel->setText(QString::number(volumeSlider->value()));
+
+    if(playThread && canPlay)
+        playThread->setVolumeScale(volumeSlider->value());
 }
 
 void midiPlayerV2::updateTempo()

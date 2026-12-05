@@ -96,6 +96,12 @@ void midiplayerV2Thread::gooseThread() // Encourage it to run a loop if it's wai
     condition.wakeOne(); // just give it a start if it's waiting
 }
 
+bool midiplayerV2Thread::withinLookAhead(unsigned int eventTick)
+{
+    unsigned int queueTick = currentQueueTick.load();
+    return lookAheadTicks == 0 || eventTick <= queueTick || eventTick - queueTick <= lookAheadTicks;
+}
+
 bool midiplayerV2Thread::openSequencerInitialize()  // Can be called by parent thread but ONLY before play thread started
 {
 
@@ -165,6 +171,21 @@ void midiplayerV2Thread::getQueueInfo() //  CALL ONLY FROM THREAD!!!!
     assert(snd_seq_get_queue_tempo(handle, queue, qTempo) >= 0);
     currentQueueTempo = snd_seq_queue_tempo_get_tempo(qTempo);
 
+    unsigned int skew = snd_seq_queue_tempo_get_skew(qTempo);
+    unsigned int skewBase = snd_seq_queue_tempo_get_skew_base(qTempo);
+
+    // Calculate approximate buffering horizon in ticks,
+    // accounting for current MIDI tempo and playback skew.
+    if(currentQueueTempo > 0 && skewBase > 0 && skew > 0)
+    {
+        double ticksPerSecond = 1000000.0 * ourParent->overallTicksPerQuarter / currentQueueTempo * skew / skewBase;
+        lookAheadTicks = ticksPerSecond * MUSICALPI_ALSAQUEUEMAXINMS / 1000.0;
+    }
+    else
+    {
+        lookAheadTicks = 0;
+    }
+
     snd_seq_client_pool_t* pool;
     snd_seq_client_pool_alloca(&pool);
     memset(pool,0,snd_seq_client_pool_sizeof());
@@ -228,6 +249,13 @@ void midiplayerV2Thread::setTempoScale(int tempoScale)
     mutex.unlock();
 }
 
+void midiplayerV2Thread::setVolumeScale(int volumeScale)
+{
+    mutex.lock();
+    m_volumeScale = volumeScale;
+    mutex.unlock();
+}
+
 void midiplayerV2Thread::run()
 {
     qDebug() << "In run, tid=" << syscall(__NR_gettid) << ",currentThreadId()=" << currentThreadId();
@@ -239,6 +267,8 @@ void midiplayerV2Thread::run()
     {
         getQueueInfo();  // Find out what we know about the queue (if anything)
 
+        activeVolumeScale = m_volumeScale;
+
         // Collect any new request from the GUI thread.
         mutex.lock();
         if(pendingRequest != none)
@@ -248,14 +278,13 @@ void midiplayerV2Thread::run()
             if(pendingRequest == startPlay)
             {
                 activeStartMeasure = m_startAtMeasure;
-                activeVolumeScale = m_volumeScale;
             }
 
             pendingRequest = none;
         }
         mutex.unlock();
 
-        if(requestType == none && currentIsRunning && currentMeasure >= ourParent->lastMeasure && currentQueueEventCount == 0)
+        if(requestType == none && currentIsRunning && currentQueueEventCount == 0)
         {
             qDebug() << "In thread, play is stopping as reached end of song.";
             requestType = stopPlay;
@@ -301,6 +330,8 @@ void midiplayerV2Thread::run()
             snd_seq_event_t prelimTempoEvent;    // Note we might not find any - this is LAST tempo change before we play
             bool tempoFound = false;
             startAtTick = 0;  // will adjust this when we've found the first measure, and use it as a skew
+            playStartEvent = ourParent->events.end();
+            lastTickProcessed = -1;
             for(std::map<int,midiPlayerV2::playableEvent_t>::iterator thisEvent = ourParent->events.begin(); thisEvent != ourParent->events.end(); thisEvent++ )
             {
                 if( (thisEvent->second.displayedMeasureNum >= 1 && thisEvent->second.displayedMeasureNum >= activeStartMeasure) ||
@@ -332,6 +363,12 @@ void midiplayerV2Thread::run()
                     tempoFound = true;
                 }
             }
+            if(playStartEvent == ourParent->events.end())
+            {
+                qDebug() << "No playable events found from measure"
+                         << activeStartMeasure;
+                requestType = none;
+            }
         }
         else if(requestType == playing)
         {
@@ -344,19 +381,25 @@ void midiplayerV2Thread::run()
                 // Since we may scale things and don't want to screw with the saved data, copy the event
                 snd_seq_event_t ep;
                 ep = playStartEvent->second.snd_seq_event;
-                if(playStartEvent->second.containsNoteOn)  ep.data.note.velocity = ep.data.note.velocity * activeVolumeScale / 100;
+                if(playStartEvent->second.containsNoteOn)
+                {
+                    int velocity = ep.data.note.velocity * activeVolumeScale / 100;
+                    ep.data.note.velocity = qBound(1, velocity, 127);
+                }
                 ep.time.tick = ep.time.tick - startAtTick; // offset for where we started queue (queue is always 0 start)
+                // Don't queue events too far ahead of playback.
+                if(!withinLookAhead(ep.time.tick)) { requestType = playWaiting; break; }
                 if(debugMidiSendDetails)
                     qDebug() << "Sending tick (w/offset)=" << ep.time.tick + startAtTick << ", source client=" << ep.source.client << ", dest client=" << ep.dest.client << ", type=" << ep.type;
                 assert(snd_seq_event_output(handle,&ep)>=0);
 
+                lastTickProcessed = ep.time.tick;
                 playStartEvent++;
                 if (playStartEvent == ourParent->events.end())
                 {
                     requestType = none;
                     break;  // Exit chunk loop immediately
                 }
-                lastTickProcessed = ep.time.tick;
             }
             drainQueue();  // After each chunk so the queue info is relevant
         }
@@ -366,12 +409,14 @@ void midiplayerV2Thread::run()
         if(requestType == playing     &&  MUSICALPI_ALSALOWWATER >= outputFree)
         {
             requestType = playWaiting;
-            qDebug() << "Waiting for queue to empty  (at or below low water mark)...";
         }
         if(requestType == playWaiting &&  MUSICALPI_ALSAHIGHWATER < outputFree)
         {
             requestType = playing;
-            qDebug() << "Restarting as queue reached high water mark...";
+        }
+        if(requestType == playWaiting &&  MUSICALPI_ALSAHIGHWATER < outputFree && withinLookAhead(playStartEvent->second.snd_seq_event.time.tick - startAtTick))
+        {
+            requestType = playing;
         }
         mutex.lock();  // Avoid race conditions in setting flags
         if(requestType != playing && pendingRequest == none && !(currentIsRunning && tempoScaleChanged))   // Everything other than playing is a once-and-done
@@ -417,5 +462,6 @@ void midiplayerV2Thread::queueInfoDebugOutput() // Runs in parent thread but acc
                  << ", running=" << currentIsRunning.load()
                  << ", Queue Tick=" << currentQueueTick.load()
                  << ", lastTick=" << lastTickProcessed.load()
-                 << ", tempo=" << currentQueueTempo.load();
+                 << ", tempo=" << currentQueueTempo.load()
+                 << ", lookAheadLimit=" << lookAheadTicks.load();
 }

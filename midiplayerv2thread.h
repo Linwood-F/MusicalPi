@@ -27,6 +27,7 @@ public:
     void getQueueInfo();
     bool openSequencerInitialize();
     void setTempoScale(int tempoScale);
+    void setVolumeScale(int volumeScale);
 
     unsigned int startAtTick = 0;     // What tick are we starting from (this is an offset so the queue starts at zero)
 
@@ -71,11 +72,13 @@ private:
     void sendAllOff();
     // Parameters from start play call
     int m_startAtMeasure;
-    int m_volumeScale;
+    int m_volumeScale = 100;
     int m_tempoScale;
     bool debugMidiSendDetails;
     void applyTempoScale(bool force = false);
     bool tempoScaleChanged = false;
+    std::atomic<unsigned int> lookAheadTicks{0};  // Zero disables time-based limiting
+    bool withinLookAhead(unsigned int eventTick);
 };
 
 #endif // MIDIPLAYERV2THREAD_H
