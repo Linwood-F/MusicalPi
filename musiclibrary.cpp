@@ -332,7 +332,8 @@ bool musicLibrary::bookInList(int tag)
         "where btl.book = " + QString::number(bookIDSelected) + " and btl.tag = " + QString::number(tag) + ";";
     queryList.exec(sql);
     checkSqlError("Executed book/tag query " + sql, queryList.lastError());
-    assert(queryList.next());
+    int asrt = queryList.next();
+    assert(asrt);
     bool ret = queryList.record().field(0).value().toBool();
     m_db->close();
     qDebug() << "Checked tag id " << tag << " for book " << bookIDSelected << " and returning " << ret;

@@ -159,7 +159,8 @@ void midiplayerV2Thread::getQueueInfo() //  CALL ONLY FROM THREAD!!!!
     snd_seq_queue_status_t* qStatus;
     snd_seq_queue_status_alloca(&qStatus);
     memset(qStatus,0,snd_seq_queue_status_sizeof());
-    assert(snd_seq_get_queue_status(handle, queue, qStatus) >= 0);
+    int asrt = snd_seq_get_queue_status(handle, queue, qStatus);
+    assert(asrt >= 0);
     currentQueueTick = snd_seq_queue_status_get_tick_time(qStatus);
     currentQueueEventCount = snd_seq_queue_status_get_events(qStatus);
     currentIsRunning = snd_seq_queue_status_get_status(qStatus);
@@ -167,7 +168,8 @@ void midiplayerV2Thread::getQueueInfo() //  CALL ONLY FROM THREAD!!!!
     snd_seq_queue_tempo_t* qTempo;
     snd_seq_queue_tempo_alloca(&qTempo);
     memset(qTempo,0,snd_seq_queue_tempo_sizeof());
-    assert(snd_seq_get_queue_tempo(handle, queue, qTempo) >= 0);
+    asrt = snd_seq_get_queue_tempo(handle, queue, qTempo);
+    assert(asrt >= 0);
     currentQueueTempo = snd_seq_queue_tempo_get_tempo(qTempo);
 
     unsigned int skew = snd_seq_queue_tempo_get_skew(qTempo);
@@ -188,7 +190,8 @@ void midiplayerV2Thread::getQueueInfo() //  CALL ONLY FROM THREAD!!!!
     snd_seq_client_pool_t* pool;
     snd_seq_client_pool_alloca(&pool);
     memset(pool,0,snd_seq_client_pool_sizeof());
-    assert(snd_seq_get_client_pool(handle,pool) >= 0);
+    asrt = snd_seq_get_client_pool(handle,pool);
+    assert(asrt >= 0);
     outputFree = snd_seq_client_pool_get_output_free(pool);
     outputSize = snd_seq_client_pool_get_output_pool(pool);
 
@@ -308,7 +311,8 @@ void midiplayerV2Thread::run()
                 if(requestType == stopPlay) qDebug() << "Stopping on playing thread by stop request with queue running";
                 else if(currentIsRunning) qDebug() << "Stopping on playing thread because it is running and we have a new play request";
                 sendAllOff();
-                assert(snd_seq_stop_queue(handle, queue, NULL) >= 0);
+                int asrt = snd_seq_stop_queue(handle, queue, NULL);
+                assert(asrt >= 0);
                 drainQueue();
                 // Note we leave it stopped until we get the first event below so as not to rush it if this code takes a while
                 currentIsRunning = false;
@@ -338,7 +342,8 @@ void midiplayerV2Thread::run()
                 {
                     playStartEvent = thisEvent;
                     qDebug() << "Starting queue since it is stopped and we are playing";
-                    assert(snd_seq_start_queue(handle, queue, NULL) >= 0);
+                    int asrt = snd_seq_start_queue(handle, queue, NULL);
+                    assert(asrt >= 0);
                     drainQueue();
                     currentIsRunning = true;
                     applyTempoScale(true);
@@ -352,7 +357,8 @@ void midiplayerV2Thread::run()
                             qDebug() << "Sending prelim tempo to queue=" << prelimTempoEvent.queue
                                      << ", tick (incl offset)=" << prelimTempoEvent.time.tick
                                      << ", tempo(usec) = " << prelimTempoEvent.data.queue.param.value;
-                        assert(snd_seq_event_output(handle,&prelimTempoEvent)>=0);
+                        int asrt = snd_seq_event_output(handle,&prelimTempoEvent);
+                        assert(asrt>=0);
                     }
                     break;   // Don't keep looping here we're already there
                 }
@@ -390,7 +396,8 @@ void midiplayerV2Thread::run()
                 if(!withinLookAhead(ep.time.tick)) { requestType = playWaiting; break; }
                 if(debugMidiSendDetails)
                     qDebug() << "Sending tick (w/offset)=" << ep.time.tick + startAtTick << ", source client=" << ep.source.client << ", dest client=" << ep.dest.client << ", type=" << ep.type;
-                assert(snd_seq_event_output(handle,&ep)>=0);
+                int asrt = snd_seq_event_output(handle,&ep);
+                assert(asrt>=0);
 
                 lastTickProcessed = ep.time.tick;
                 playStartEvent++;
@@ -437,7 +444,8 @@ void midiplayerV2Thread::sendAllOff() // Used to stop any playing notes, pedals,
         ep.data.control.channel = channel;
         ep.data.control.param = MIDI_CTL_ALL_SOUNDS_OFF;
         ep.data.control.value = 0;
-        assert(snd_seq_event_output(handle,&ep)>=0);
+        int asrt = snd_seq_event_output(handle,&ep);
+        assert(asrt>=0);
     }
     drainQueue();
 }
@@ -445,7 +453,11 @@ void midiplayerV2Thread::sendAllOff() // Used to stop any playing notes, pedals,
 void midiplayerV2Thread::drainQueue()  //  Call from main or worker thread but separately (procedurally interlocked)
 {
     int ret;
-    do assert((ret = snd_seq_drain_output(handle)) >=0);
+    do
+    {
+        ret = snd_seq_drain_output(handle);
+        assert(ret >=0);
+    }
     while(ret>0);
 }
 
