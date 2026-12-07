@@ -1,5 +1,7 @@
 MusicalPi - Sheet music display
 
+![InUse](https://photos.smugmug.com/photos/i-ks2RcGq/0/MCk9cdPZmZzzRgkgMQkJKBS6NvGH5M9mVndmGJXbT/X3/i-ks2RcGq-X3.jpg)
+
 This project is a Calibre-integrated, music display designed for a touch screen. It
 was originally written for the Raspberry Pi (3B) but due to performance of PDF rendering
 I migrated onto the Z83 (Intel Atom) platform in October 2018, and then to an Intel NUC
